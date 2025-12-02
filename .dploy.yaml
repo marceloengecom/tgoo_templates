@@ -1,0 +1,75 @@
+##############################################################################################
+# Dploy Ultimate - WordPress/WooCommerce template
+# Variáveis configuráveis:
+# server_user: Usuário SSH
+# server_pass: Senha SSH
+# domain: Novo domínio
+# old_domain: Domínio do template
+# admin_email: Email admin WP
+# admin_pass: Senha admin WP
+# site_title: Título do site
+# theme: Tema WordPress (opcional)
+# db_name: Nome do banco de dados
+# db_user: Usuário do banco
+# db_pass: Senha do banco
+# php_bin: Binário PHP a ser usado (ex: php8.3, php8.4)
+##############################################################################################
+
+production:
+  scheme: sftp
+  host: 65.21.196.62
+  port: 22
+  user: "{{server_user}}"
+  pass: "{{server_pass}}"
+  deploy_path: "/home/{{server_user}}/htdocs/{{domain}}/"
+
+  include:
+    - "wp-admin/"
+    - "wp-includes/"
+    - "wp-content/"
+    - "wp-config-sample.php"
+    - "wp-cli.phar"
+    - "sql/woo-template1.sql"
+    - "index.php"
+    - "readme.md"
+    - "license.txt"
+
+  exclude:
+    - ".git/"
+    - "node_modules/"
+    - ".env"
+
+  purge: false
+
+  commands:
+    pre_deploy:
+      - "mkdir -p /home/{{server_user}}/htdocs/{{domain}}"
+
+    post_deploy:
+      # Renomear wp-config-sample.php para wp-config.php
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && mv wp-config-sample.php wp-config.php"
+
+      # Criar/atualizar wp-config.php com dados do banco
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar config set DB_NAME '{{db_name}}' --raw --allow-root"
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar config set DB_USER '{{db_user}}' --raw --allow-root"
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar config set DB_PASSWORD '{{db_pass}}' --raw --allow-root"
+
+      # Importar SQL do template
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar db import sql/woo-template1.sql --allow-root"
+
+      # Substituir domínio antigo pelo novo
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar search-replace '{{old_domain}}' '{{domain}}' --skip-columns=guid --allow-root"
+
+      # Atualizar informações do site
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar option update blogname '{{site_title}}' --allow-root"
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar user update 1 --user_email='{{admin_email}}' --user_pass='{{admin_pass}}' --allow-root"
+
+      # Ativar tema se definido
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && [ -n '{{theme}}' ] && {{php_bin}} wp-cli.phar theme activate '{{theme}}' --allow-root"
+
+      # Ativar todos os plugins
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar plugin activate --all --allow-root"
+
+      # Limpar cache e transients
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar transient delete --all --allow-root"
+      - "cd /home/{{server_user}}/htdocs/{{domain}} && {{php_bin}} wp-cli.phar cache flush --allow-root"
